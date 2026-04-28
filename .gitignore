@@ -1,0 +1,6 @@
+__pycache__/
+*.py.bak*
+tmp_pending_actions.json
+*.log
+eva_jexi/.venv/
+docker/
