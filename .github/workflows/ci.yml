@@ -1,0 +1,58 @@
+name: CI - tests and dry-run
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+
+jobs:
+  test-and-dryrun:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+
+      - name: Cache pip
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-${{ hashFiles('**/requirements.txt') }}
+          restore-keys: |
+            ${{ runner.os }}-pip-
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip setuptools wheel
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+          pip install pytest
+
+      - name: Run tests
+        run: |
+          source ./eva_jexi/.venv/bin/activate 2>/dev/null || true
+          pytest -q
+        continue-on-error: false
+
+      - name: Dry-run apply
+        env:
+          PYTHONPATH: .
+        run: |
+          python3 tools/apply_approved_advanced.py || true
+
+      - name: Collect logs and artifacts
+        run: |
+          mkdir -p ci_artifacts
+          if [ -f /var/log/eva_autogen_apply.log ]; then sudo cp /var/log/eva_autogen_apply.log ci_artifacts/ || true; fi
+          if [ -f /tmp/eva_autogen_summary.txt ]; then cp /tmp/eva_autogen_summary.txt ci_artifacts/ || true; fi
+          tar -czf ci_artifacts.tar.gz ci_artifacts || true
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-artifacts
+          path: ci_artifacts.tar.gz
